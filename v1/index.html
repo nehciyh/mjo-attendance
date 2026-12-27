@@ -1,6 +1,150 @@
-<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MJO 出席測試</title><style>body{font:16px system-ui;max-width:760px;margin:32px auto;padding:16px;background:#faf9f6;color:#222}button,a{margin:8px}details{background:white;padding:16px;margin:12px 0;border:1px solid #ddd;border-radius:8px}summary{cursor:pointer;font-weight:bold}</style><h1 id="title">MJO 出席測試</h1><p id="announcement"></p><button data-group="週二">週二團</button><button data-group="週日">週日團</button><button id="reload">重新整理</button><a id="form" hidden>請假表單</a><main id="out"></main><script>
-const API=''; // 部署測試 Apps Script 後填入一次
-let data,group='週二';const $=id=>document.getElementById(id);
-function render(){const root=$('out');root.replaceChildren();if(!data||data.error){root.textContent=data?.error||'尚未設定測試 API';return;}for(const s of data.sessions.filter(s=>s.group===group)){const d=document.createElement('details'),h=document.createElement('summary');h.textContent=s.date+'｜'+s.season+'｜'+(s.past?'已確認':'預計')+'出席 '+s.present.length+' 人';d.append(h);for(const [k,label] of Object.entries({present:s.past?'已確認出席':'預計出席',absent:'請假',unknown:'未確認',substitute:'代打',audition:'試聽',guest:'協演'})){const p=document.createElement('p');p.textContent=label+'（'+s[k].length+'）：'+s[k].map(x=>[x.instrument,x.name].filter(Boolean).join(' ')).join('、');d.append(p);}root.append(d);}if(!root.children.length)root.textContent='目前沒有場次';}
-async function load(){if(!API){render();return;}try{const r=await fetch(API+'?t='+Date.now());if(!r.ok)throw Error();data=await r.json();if(!data.error){$('title').textContent=data.title||'MJO';$('announcement').textContent=data.announcement||'';try{const u=new URL(data.form_url);if(u.protocol==='https:'){$('form').href=u.href;$('form').hidden=false;}}catch{}}render();}catch{$('out').textContent='讀取失敗，請稍後重試';}}
-document.querySelectorAll('[data-group]').forEach(b=>b.onclick=()=>{group=b.dataset.group;render()});$('reload').onclick=load;load();</script></html>
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MJO 中西爵士大樂團｜出席測試</title>
+<style>
+:root{color-scheme:light;--paper:#f9f6f0;--ink:#292623;--muted:#746f67;--mint:#b9dfd1;--navy:#304882;--border:#e5dfd6}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,'Noto Sans TC',sans-serif}header{text-align:center;background:var(--mint);padding:26px 16px;border-top:4px solid #feefd5}h1{font-size:21px;margin:0 0 4px}header p{margin:0;color:#435951}
+main{max-width:680px;margin:auto;padding:18px 14px 48px}section,details.session,details.config{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:12px}summary{cursor:pointer;font-weight:600;list-style-position:inside}label{display:block;font-weight:600;margin:12px 0 6px}input{width:100%;padding:11px;border:1px solid #bcb6ad;border-radius:8px;font:inherit}button,a.button{font:inherit;border:1px solid var(--navy);border-radius:8px;padding:8px 12px;cursor:pointer;background:#fff;color:var(--navy);text-decoration:none;display:inline-block}button.primary,button[aria-pressed=true]{color:white;background:var(--navy)}button:disabled{opacity:.55;cursor:wait}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}.tabs{display:flex;gap:8px;margin:14px 0}.tabs button{flex:1}.muted{color:var(--muted);font-size:13px}.status{margin-bottom:12px;padding:12px;border-radius:8px;background:#eef2fa;color:var(--navy)}.error{background:#fcefe9;color:#853225}.season{font-size:12px;color:var(--muted);font-weight:600;margin:20px 0 8px}.date{font-size:17px;font-weight:700;margin-right:8px}.pills{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}.pill{background:#f3f0ea;color:#5d554a;font-size:12px;border-radius:999px;padding:3px 9px}.pill.present{background:#eef6ee;color:#2d6a2d}.pill.absent,.pill.missing{background:#fdf0ee;color:#8a3020}.pill.substitute,.pill.audition,.pill.guest{background:#eef2fa;color:#2a4080}.members{border-top:1px solid var(--border);padding-top:10px;margin-top:10px}.members p{margin:6px 0;overflow-wrap:anywhere}.notice{white-space:pre-wrap;overflow-wrap:anywhere}footer{text-align:center;font-size:12px;color:var(--muted);margin-top:30px} [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1 id="title">MJO 中西爵士大樂團</h1><p id="subtitle">團練出席｜獨立測試版</p></header>
+<main>
+ <details class="config" id="setup" open>
+  <summary>測試連線設定</summary>
+  <label for="api">Apps Script 網頁應用程式網址</label>
+  <input type="url" id="api" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false">
+  <div class="row"><button class="primary" id="connect">儲存並連線</button><button id="clear">清除設定</button></div>
+  <p class="muted">請貼上自己部署的測試版 /exec 網址。設定只儲存在目前瀏覽器；不會改動 GitHub 或正式網站。</p>
+ </details>
+ <div id="status" class="status" role="status" aria-live="polite">尚未設定測試網址。</div>
+ <section id="notice" class="notice" hidden></section>
+ <div class="row"><a id="form" class="button" target="_blank" rel="noopener noreferrer" hidden>請假表單（正式入口，請勿測試送出）</a><button id="reload">重新整理</button></div>
+ <nav class="tabs" aria-label="團別"><button data-group="週二" aria-pressed="true">週二團</button><button data-group="週日" aria-pressed="false">週日團</button></nav>
+ <div id="out"></div>
+ <footer>MJO 中西爵士大樂團｜測試版</footer>
+</main>
+<script>
+'use strict';
+// 若未來取得測試部署網址，可於測試分支此處設定一次共同預設值。
+// 不知道網址前維持空白；使用者仍可在頁面直接貼上。
+const DEFAULT_API = '';
+const STORAGE_KEY='mjo-attendance-v1-test-api';
+const keys=['present','absent','missing','unknown','substitute','audition','guest'];
+const $=id=>document.getElementById(id);
+let api='',data=null,group='週二',seq=0;
+function validApi(v){
+  try{
+    const u=new URL(v.trim());
+    if(u.protocol==='https:'&&u.hostname==='script.google.com'&&!u.port&&!u.username&&!u.password&&/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u.pathname)&&!u.search&&!u.hash)return u.href;
+  }catch{}
+  return '';
+}
+function saved(){try{return localStorage.getItem(STORAGE_KEY)||''}catch{return ''}}
+function save(v){try{if(v)localStorage.setItem(STORAGE_KEY,v);else localStorage.removeItem(STORAGE_KEY)}catch{}}
+function setStatus(message,error=false){$('status').textContent=message;$('status').classList.toggle('error',error)}
+function node(tag,txt,cls){const el=document.createElement(tag);if(txt!=null)el.textContent=txt;if(cls)el.className=cls;return el}
+function resetPublic(){data=null;$('title').textContent='MJO 中西爵士大樂團';$('subtitle').textContent='團練出席｜獨立測試版';$('notice').hidden=true;$('notice').textContent='';$('form').hidden=true;$('form').removeAttribute('href');$('out').replaceChildren()}
+function validate(d){
+  if(!d||typeof d!=='object'||typeof d.ok!=='boolean')throw Error('不是 MJO V1 API');
+  if(!d.ok||d.state==='disabled')return d;
+  if(d.state!=='ready'||!Array.isArray(d.sessions)||d.sessions.some(s=>!s||typeof s.date!=='string'||!s.counts||keys.some(k=>!Number.isInteger(s.counts[k])||s.counts[k]<0)))throw Error('資料格式不相容');
+  return d;
+}
+async function fetchJson(url){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+  try{
+    const r=await fetch(url,{credentials:'omit',cache:'no-store',redirect:'follow',signal:controller.signal});
+    if(!r.ok)throw Error('HTTP '+r.status);
+    return validate(await r.json());
+  }finally{clearTimeout(timer)}
+}
+// Google ContentService 可能因瀏覽器跨來源限制無法直接 fetch。
+// 備援在隔離 iframe 內執行 JSONP；不給它同源權限，伺服器只回傳人數。
+function fetchCounts(url){
+  return new Promise((resolve,reject)=>{
+    const token=Array.from(crypto.getRandomValues(new Uint32Array(2)), x=>x.toString(36)).join('_');
+    const cb='mjoCb_'+token;
+    const u=new URL(url);u.searchParams.set('callback',cb);
+    const frame=document.createElement('iframe');frame.hidden=true;frame.setAttribute('sandbox','allow-scripts');
+    const finish=(err,d)=>{clearTimeout(timer);window.removeEventListener('message',onMessage);frame.remove();err?reject(err):resolve(d)};
+    const onMessage=e=>{
+      if(e.source!==frame.contentWindow||e.origin!=='null'||!e.data||e.data.token!==token)return;
+      if(e.data.error){finish(Error('JSONP failed'));return}
+      try{
+        const d=validate(e.data.payload);
+        if(d.ok&&d.state==='ready'&&(d.countsOnly!==true||d.namesVisible!==false||d.sessions.some(s=>keys.some(k=>Object.hasOwn(s,k)))))throw Error('不是僅人數回應');
+        finish(null,d);
+      }catch(err){finish(err)}
+    };
+    const timer=setTimeout(()=>finish(Error('連線逾時')),12000);
+    window.addEventListener('message',onMessage);
+    // URL 與 callback 經驗證；JSON 序列化防止注入 script 標籤。
+    const js='window['+JSON.stringify(cb)+']=function(d){parent.postMessage({token:'+JSON.stringify(token)+',payload:d},"*")};var el=document.createElement("script");el.src='+JSON.stringify(u.href)+';el.onerror=function(){parent.postMessage({token:'+JSON.stringify(token)+',error:true},"*")};document.head.appendChild(el);';
+    frame.srcdoc='<!doctype html><meta charset="utf-8"><script>'+js.replace(/</g,'\\u003c')+'<\/script>';
+    document.body.appendChild(frame);
+  });
+}
+function render(){
+  const root=$('out');root.replaceChildren();
+  if(!data||data.state!=='ready')return;
+  const sessions=data.sessions.filter(s=>s.group===group);
+  if(!sessions.length){root.append(node('section','目前沒有已確認可顯示的場次。請核對「團練日期」的狀態。','muted'));return}
+  let season='';
+  sessions.forEach((s,i)=>{
+    if(s.season!==season){season=s.season;root.append(node('div',season,'season'))}
+    const d=node('details',null,'session');d.open=i===0;
+    const head=node('summary');head.append(node('span',s.date.replace(/^\d{4}-/,'').replace('-','/'),'date'),node('span',[s.start&&s.end?s.start+'–'+s.end:'',s.location].filter(Boolean).join(' · '),'muted'));
+    d.append(head);
+    if(s.status!=='正常'){d.append(node('div',s.status,'pill'));root.append(d);return}
+    const labels={present:s.past?'實際出席':'預計出席',absent:'請假',missing:'缺席',unknown:'未確認',substitute:'代打',audition:'試聽',guest:'協演'};
+    const pills=node('div',null,'pills');
+    keys.forEach(k=>{if(s.counts[k]||k==='present'||k==='absent')pills.append(node('span',labels[k]+' '+s.counts[k],'pill '+k))});
+    d.append(pills);
+    if(data.namesVisible){const box=node('div',null,'members');keys.forEach(k=>{
+      const list=Array.isArray(s[k])?s[k]:[];
+      if(list.length)box.append(node('p',labels[k]+'：'+list.map(m=>[m.instrument,m.part,m.name].filter(Boolean).join(' ')).join('、')));
+    });d.append(box)}
+    if(s.counts.present+s.counts.absent+s.counts.missing+s.counts.unknown===0)d.append(node('p','尚無已核對的團員名單。','muted'));
+    root.append(d);
+  });
+}
+function apply(d,mode){
+  data=d;
+  if(!d.ok){setStatus(d.error||'伺服器回傳錯誤。',true);return}
+  if(d.state==='disabled'){setStatus('連線成功。'+(d.message||'公開開關尚未啟用。'));return}
+  $('title').textContent=d.title||'MJO';$('subtitle').textContent=d.subtitle||'團練出席';
+  if(d.announcement){$('notice').textContent=d.announcement;$('notice').hidden=false}
+  try{const u=new URL(d.form_url);if(u.protocol==='https:'){$('form').href=u.href;$('form').hidden=false}}catch{}
+  setStatus('連線成功｜'+(d.updatedAt||'')+'｜'+(d.namesVisible?'名單模式':'僅顯示人數')+(mode==='counts'?'（跨來源備援）':''));
+  render();
+}
+async function load(){
+  const n=++seq;resetPublic();
+  if(!api){setStatus('尚未設定測試網址。');return}
+  $('connect').disabled=true;$('reload').disabled=true;setStatus('連線中…');
+  const u=new URL(api);u.searchParams.set('t',Date.now());
+  try{
+    let d,mode='json';
+    try{d=await fetchJson(u.href)}catch(err){d=await fetchCounts(u.href);mode='counts'}
+    if(n!==seq)return;
+    apply(d,mode);
+    if(d.ok)$('setup').open=false;
+  }catch(err){if(n===seq)setStatus('讀取失敗：確認網址以 /exec 結尾、已部署為網頁應用程式、允許匿名存取，且使用最新版本。',true)}
+  finally{if(n===seq){$('connect').disabled=false;$('reload').disabled=false}}
+}
+$('connect').addEventListener('click',()=>{
+  const value=validApi($('api').value);
+  if(!value){setStatus('請輸入有效的 Google Apps Script /exec 部署網址。',true);return}
+  api=value;save(api);load();
+});
+$('clear').addEventListener('click',()=>{seq++;api='';save('');$('api').value='';resetPublic();$('connect').disabled=false;$('reload').disabled=false;$('setup').open=true;setStatus('已清除設定。')});
+$('reload').addEventListener('click',load);
+document.querySelectorAll('[data-group]').forEach(b=>b.addEventListener('click',()=>{group=b.dataset.group;document.querySelectorAll('[data-group]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render()}));
+api=validApi(saved())||validApi(DEFAULT_API);$('api').value=api;if(api)load();
+</script>
+</body>
+</html>
