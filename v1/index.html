@@ -7,20 +7,13 @@
 <style>
 :root{color-scheme:light;--paper:#f9f6f0;--ink:#292623;--muted:#746f67;--mint:#b9dfd1;--navy:#304882;--border:#e5dfd6}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,'Noto Sans TC',sans-serif}header{text-align:center;background:var(--mint);padding:26px 16px;border-top:4px solid #feefd5}h1{font-size:21px;margin:0 0 4px}header p{margin:0;color:#435951}
-main{max-width:680px;margin:auto;padding:18px 14px 48px}section,details.session,details.config{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:12px}summary{cursor:pointer;font-weight:600;list-style-position:inside}label{display:block;font-weight:600;margin:12px 0 6px}input{width:100%;padding:11px;border:1px solid #bcb6ad;border-radius:8px;font:inherit}button,a.button{font:inherit;border:1px solid var(--navy);border-radius:8px;padding:8px 12px;cursor:pointer;background:#fff;color:var(--navy);text-decoration:none;display:inline-block}button.primary,button[aria-pressed=true]{color:white;background:var(--navy)}button:disabled{opacity:.55;cursor:wait}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}.tabs{display:flex;gap:8px;margin:14px 0}.tabs button{flex:1}.muted{color:var(--muted);font-size:13px}.status{margin-bottom:12px;padding:12px;border-radius:8px;background:#eef2fa;color:var(--navy)}.error{background:#fcefe9;color:#853225}.season{font-size:12px;color:var(--muted);font-weight:600;margin:20px 0 8px}.date{font-size:17px;font-weight:700;margin-right:8px}.pills{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}.pill{background:#f3f0ea;color:#5d554a;font-size:12px;border-radius:999px;padding:3px 9px}.pill.present{background:#eef6ee;color:#2d6a2d}.pill.absent,.pill.missing{background:#fdf0ee;color:#8a3020}.pill.substitute,.pill.audition,.pill.guest{background:#eef2fa;color:#2a4080}.members{border-top:1px solid var(--border);padding-top:10px;margin-top:10px}.members p{margin:6px 0;overflow-wrap:anywhere}.notice{white-space:pre-wrap;overflow-wrap:anywhere}footer{text-align:center;font-size:12px;color:var(--muted);margin-top:30px} [hidden]{display:none!important}
+main{max-width:680px;margin:auto;padding:18px 14px 48px}section,details.session{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:12px}summary{cursor:pointer;font-weight:600;list-style-position:inside}button,a.button{font:inherit;border:1px solid var(--navy);border-radius:8px;padding:8px 12px;cursor:pointer;background:#fff;color:var(--navy);text-decoration:none;display:inline-block}button.primary,button[aria-pressed=true]{color:white;background:var(--navy)}button:disabled{opacity:.55;cursor:wait}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}.tabs{display:flex;gap:8px;margin:14px 0}.tabs button{flex:1}.muted{color:var(--muted);font-size:13px}.status{margin-bottom:12px;padding:12px;border-radius:8px;background:#eef2fa;color:var(--navy)}.error{background:#fcefe9;color:#853225}.season{font-size:12px;color:var(--muted);font-weight:600;margin:20px 0 8px}.date{font-size:17px;font-weight:700;margin-right:8px}.pills{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}.pill{background:#f3f0ea;color:#5d554a;font-size:12px;border-radius:999px;padding:3px 9px}.pill.present{background:#eef6ee;color:#2d6a2d}.pill.absent,.pill.missing{background:#fdf0ee;color:#8a3020}.pill.substitute,.pill.audition,.pill.guest{background:#eef2fa;color:#2a4080}.members{border-top:1px solid var(--border);padding-top:10px;margin-top:10px}.members p{margin:6px 0;overflow-wrap:anywhere}.notice{white-space:pre-wrap;overflow-wrap:anywhere}footer{text-align:center;font-size:12px;color:var(--muted);margin-top:30px} [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <header><h1 id="title">MJO 中西爵士大樂團</h1><p id="subtitle">團練出席｜獨立測試版</p></header>
 <main>
- <details class="config" id="setup" open>
-  <summary>測試連線設定</summary>
-  <label for="api">Apps Script 網頁應用程式網址</label>
-  <input type="url" id="api" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false">
-  <div class="row"><button class="primary" id="connect">儲存並連線</button><button id="clear">清除設定</button></div>
-  <p class="muted">請貼上自己部署的測試版 /exec 網址。設定只儲存在目前瀏覽器；不會改動 GitHub 或正式網站。</p>
- </details>
- <div id="status" class="status" role="status" aria-live="polite">尚未設定測試網址。</div>
+ <div id="status" class="status" role="status" aria-live="polite">正在讀取團練資料…</div>
  <section id="notice" class="notice" hidden></section>
  <div class="row"><a id="form" class="button" target="_blank" rel="noopener noreferrer" hidden>請假表單（正式入口，請勿測試送出）</a><button id="reload">重新整理</button></div>
  <nav class="tabs" aria-label="團別"><button data-group="週二" aria-pressed="true">週二團</button><button data-group="週日" aria-pressed="false">週日團</button></nav>
@@ -29,22 +22,11 @@ main{max-width:680px;margin:auto;padding:18px 14px 48px}section,details.session,
 </main>
 <script>
 'use strict';
-// 若未來取得測試部署網址，可於測試分支此處設定一次共同預設值。
-// 已設定使用者提供的測試部署網址；使用者仍可在頁面直接貼上其他測試網址。
-const DEFAULT_API = 'https://script.google.com/macros/s/AKfycbwuba8GfyDm9IKXvdJWUR8VGm9Hh8WaEYcse1gneCVgfvLNZSLn7dMR5Bc24uiCymJMrg/exec';
-const STORAGE_KEY='mjo-attendance-v1-test-api';
+// 固定使用 MJO V1 的既有網頁應用程式部署網址。
+const API_URL = 'https://script.google.com/macros/s/AKfycbwuba8GfyDm9IKXvdJWUR8VGm9Hh8WaEYcse1gneCVgfvLNZSLn7dMR5Bc24uiCymJMrg/exec';
 const keys=['present','absent','missing','unknown','substitute','audition','guest'];
 const $=id=>document.getElementById(id);
-let api='',data=null,group='週二',seq=0;
-function validApi(v){
-  try{
-    const u=new URL(v.trim());
-    if(u.protocol==='https:'&&u.hostname==='script.google.com'&&!u.port&&!u.username&&!u.password&&/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u.pathname)&&!u.search&&!u.hash)return u.href;
-  }catch{}
-  return '';
-}
-function saved(){try{return localStorage.getItem(STORAGE_KEY)||''}catch{return ''}}
-function save(v){try{if(v)localStorage.setItem(STORAGE_KEY,v);else localStorage.removeItem(STORAGE_KEY)}catch{}}
+let data=null,group='週二',seq=0;
 function setStatus(message,error=false){$('status').textContent=message;$('status').classList.toggle('error',error)}
 function node(tag,txt,cls){const el=document.createElement(tag);if(txt!=null)el.textContent=txt;if(cls)el.className=cls;return el}
 function resetPublic(){data=null;$('title').textContent='MJO 中西爵士大樂團';$('subtitle').textContent='團練出席｜獨立測試版';$('notice').hidden=true;$('notice').textContent='';$('form').hidden=true;$('form').removeAttribute('href');$('out').replaceChildren()}
@@ -114,7 +96,7 @@ function render(){
 }
 function apply(d,mode){
   data=d;
-  if(!d.ok){setStatus(d.error||'伺服器回傳錯誤。',true);return}
+  if(!d.ok){setStatus(d.version==='1.1.0'?'Apps Script 尚為 V1.1.0，請行政更新部署版本後重新整理。':(d.error||'伺服器回傳錯誤。'),true);return}
   if(d.state==='disabled'){setStatus('連線成功。'+(d.message||'公開開關尚未啟用。'));return}
   $('title').textContent=d.title||'MJO';$('subtitle').textContent=d.subtitle||'團練出席';
   if(d.announcement){$('notice').textContent=d.announcement;$('notice').hidden=false}
@@ -124,27 +106,19 @@ function apply(d,mode){
 }
 async function load(){
   const n=++seq;resetPublic();
-  if(!api){setStatus('尚未設定測試網址。');return}
-  $('connect').disabled=true;$('reload').disabled=true;setStatus('連線中…');
-  const u=new URL(api);u.searchParams.set('t',Date.now());
+  $('reload').disabled=true;setStatus('連線中…');
+  const u=new URL(API_URL);u.searchParams.set('t',Date.now());
   try{
     let d,mode='json';
     try{d=await fetchJson(u.href)}catch(err){d=await fetchCounts(u.href);mode='counts'}
     if(n!==seq)return;
     apply(d,mode);
-    if(d.ok)$('setup').open=false;
-  }catch(err){if(n===seq)setStatus('讀取失敗：確認網址以 /exec 結尾、已部署為網頁應用程式、允許匿名存取，且使用最新版本。',true)}
-  finally{if(n===seq){$('connect').disabled=false;$('reload').disabled=false}}
+  }catch(err){if(n===seq)setStatus('資料讀取失敗，請稍後重新整理或聯絡團務行政。',true)}
+  finally{if(n===seq)$('reload').disabled=false}
 }
-$('connect').addEventListener('click',()=>{
-  const value=validApi($('api').value);
-  if(!value){setStatus('請輸入有效的 Google Apps Script /exec 部署網址。',true);return}
-  api=value;save(api);load();
-});
-$('clear').addEventListener('click',()=>{seq++;api='';save('');$('api').value='';resetPublic();$('connect').disabled=false;$('reload').disabled=false;$('setup').open=true;setStatus('已清除設定。')});
 $('reload').addEventListener('click',load);
 document.querySelectorAll('[data-group]').forEach(b=>b.addEventListener('click',()=>{group=b.dataset.group;document.querySelectorAll('[data-group]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render()}));
-api=validApi(saved())||validApi(DEFAULT_API);$('api').value=api;if(api)load();
+load();
 </script>
 </body>
 </html>
