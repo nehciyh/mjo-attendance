@@ -56,3 +56,13 @@ assert.deepEqual(crossResult.sessions.map(s=>s.counts.absent),[1,1,1,0]);
 assert(!JSON.stringify(crossResult).includes('不公開'));
 assert.throws(()=>ctx.readFormTable_(legacySS,'表單回覆 2',{...conf,form_year:'2027'},true),/headers/);
 console.log('MJO V1.2 original-form format tests: passed');
+
+// V1.2.1: response destination is a setting, not a hardcoded tab name.
+const namedSS={getSheetByName:k=>k==='新表單回覆'?({getDataRange:()=>({getDisplayValues:()=>legacyRows})}):null};
+const localRaw=ctx.readRawSources_(namedSS,{response_source_mode:'local',response_source_tab:'新表單回覆'});
+assert.equal(localRaw.length,4);
+assert.throws(()=>ctx.readRawSources_(namedSS,{response_source_mode:'local',response_source_tab:'不存在'}),/Missing response tab/);
+const localResult=build({...cfg,show_names:'FALSE'},{...cross,raw:localRaw},'2026-10-01 19:30',false);
+assert.equal(localResult.sessions[1].counts.absent,1);
+assert(!JSON.stringify(localResult).includes('測試甲'));
+console.log('V1.2.1 configurable local response tab: passed');
