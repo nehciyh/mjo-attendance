@@ -3,7 +3,7 @@
  * 所有日常資料及公開開關由「網頁設定」等工作表控制。
  */
 const MJO_SHEET_ID = '1HvGSXnNj7sVrAHiSfV_6x9GjbSfRlbV3h4I97GY2lmI';
-const MJO_VERSION = '1.1.0';
+const MJO_VERSION = '1.2.0';
 const TZ = 'Asia/Taipei';
 const BUCKETS = ['present','absent','missing','unknown','substitute','audition','guest'];
 
@@ -26,7 +26,7 @@ function doGet(e) {
     const tables = {
       members:read_(ss,'團員名單',['團員ID','姓名','樂器','聲部','團別','生效日','結束日','狀態','資料狀態']),
       sessions:read_(ss,'團練日期',['場次ID','年度','季別','團別','日期','開始','結束','地點','狀態']),
-      raw:read_(ss,'原始回覆',['回覆ID','姓名原文','團別','請假日期原文']),
+      raw:readRawSources_(ss,cfg),
       events:read_(ss,'請假修正與代打',['紀錄ID','場次ID','團員ID','類型','代打或訪客姓名','樂器','聲部','狀態']),
       actual:read_(ss,'實際出席',['場次ID','團員ID','實際狀態'])
     };
@@ -44,7 +44,7 @@ function verifySetup() {
   // 即使公開開關關閉，也要先確認實際欄位。
   read_(ss,'團員名單',['團員ID','姓名','樂器','聲部','團別','生效日','結束日','狀態','資料狀態']);
   read_(ss,'團練日期',['場次ID','年度','季別','團別','日期','開始','結束','地點','狀態']);
-  read_(ss,'原始回覆',['回覆ID','姓名原文','團別','請假日期原文']);
+  readRawSources_(ss,cfg);
   read_(ss,'請假修正與代打',['紀錄ID','場次ID','團員ID','類型','代打或訪客姓名','樂器','聲部','狀態']);
   read_(ss,'實際出席',['場次ID','團員ID','實際狀態']);
   console.log('MJO V'+MJO_VERSION+'：測試試算表連線與欄位檢查完成。公開開關 '+(truth_(cfg.publish_enabled)?'ON':'OFF'));
@@ -109,16 +109,81 @@ function rawDates_(v){
   // 僅接受有明確年份的完整日期。歷史表單的 M/D 不猜年份。
   return (clean_(v).match(/\d{4}[-/]\d{1,2}[-/]\d{1,2}/g)||[]).map(date_).filter(Boolean);
 }
+// 原表單欄名會換季，日期選項可能只有 M/D；以「年度＋季別＋團別」
+// 和團練日期表交叉判斷，而不是將欄名年份直接套到 1 月場次。
+function season_(v){
+  const k=clean_(v).replace(/\s/g,'').replace(/[1234]/g,n=>({'1':'一','2':'二','3':'三','4':'四'})[n]);
+  return /^第[一二三四]季$/.test(k)?k:'';
+}
+function formHeader_(header){
+  const m=clean_(header).match(/^(\d{4})\s*(第\s*[一二三四1234]\s*季)\s*(週[二日])(?:團)?(?:\s*@.*)?$/);
+  return m?{year:m[1],season:season_(m[2]),group:m[3]}:null;
+}
+function readRawSources_(ss,cfg){
+  const local=readFormTable_(ss,'原始回覆',cfg,false);
+  const mode=clean_(cfg.response_source_mode)||'local';
+  if(mode==='local')return local;
+  if(mode!=='legacy_readonly')throw Error('Unknown response_source_mode');
+  // 原表單仍留在原回覆檔；只讀取被指定的分頁、欄位，不寫回。
+  const cutoff=date_(cfg.response_from);
+  if(!cutoff||!/^\d{4}$/.test(clean_(cfg.form_year))||!season_(cfg.form_season))throw Error('Missing current season / response_from');
+  const sourceId=clean_(cfg.response_source_id),tab=clean_(cfg.response_source_tab);
+  if(!sourceId||!tab||sourceId===MJO_SHEET_ID)throw Error('Invalid legacy response source');
+  const source=SpreadsheetApp.openById(sourceId);
+  return local.concat(readFormTable_(source,tab,cfg,true));
+}
+function readFormTable_(ss,tab,cfg,legacy){
+  const sheet=ss.getSheetByName(tab);
+  if(!sheet)throw Error('Missing response tab: '+tab);
+  const data=sheet.getDataRange().getDisplayValues(),heads=data[0].map(clean_);
+  // 相容舊 V1.1 的標準化測試欄位。
+  const old=['回覆ID','姓名原文','團別','請假日期原文'];
+  if(!legacy&&old.every(h=>heads.includes(h)))return read_(ss,tab,old);
+  for(const h of ['時間戳記','團員姓名','備註'])if(heads.filter(k=>k===h).length!==1)throw Error('Missing or duplicate raw header: '+h);
+  let dateColumns=heads.map((h,i)=>({i,...formHeader_(h)})).filter(c=>c.year&&c.season&&c.group);
+  if(legacy){
+    dateColumns=dateColumns.filter(c=>c.year===clean_(cfg.form_year)&&c.season===season_(cfg.form_season));
+    if(!['週二','週日'].every(g=>dateColumns.filter(c=>c.group===g).length===1))throw Error('Original form season headers do not match configuration');
+  }else if(!dateColumns.length)throw Error('No season date columns');
+  const ti=heads.indexOf('時間戳記'),ni=heads.indexOf('團員姓名');
+  const cutoff=legacy?date_(cfg.response_from):'';
+  const result=[];
+  data.slice(1).forEach((r,i)=>{
+    const stamp=date_(r[ti]),name=clean_(r[ni]);
+    if(!stamp||!name||(cutoff&&stamp<cutoff))return;
+    dateColumns.forEach(c=>{
+      const value=clean_(r[c.i]);if(!value)return;
+      result.push({'回覆ID':(legacy?'old':'local')+'-'+(i+2)+'-'+c.i,'姓名原文':name,'團別':c.group,'請假日期原文':value,formYear:c.year,formSeason:c.season});
+    });
+  });
+  return result;
+}
+function matchRawSession_(r,s){
+  if(group_(r['團別'])!==s.group)return false;
+  const value=clean_(r['請假日期原文']);
+  if(!r.formYear)return rawDates_(value).includes(s.date);
+  if(r.formYear!==s.year||r.formSeason!==s.seasonKey)return false;
+  // 每個日期必須是完整的獨立選項；若已帶年份就精確比對。
+  // 只有 M/D 時，由同一年度季別的場次決定實際西元日期。
+  return value.split(/[,，、;；\n]+/).some(part=>{
+    const token=clean_(part),m=token.match(/^(?:(\d{4})[-/])?(\d{1,2})[-/](\d{1,2})(?:\s*[（(]([二日])[）)])?$/);
+    if(!m)return false;
+    if(m[4]&&'週'+m[4]!==s.group)return false;
+    if(m[1])return date_(m[1]+'-'+m[2]+'-'+m[3])===s.date;
+    return Number(s.date.slice(5,7))===Number(m[2])&&Number(s.date.slice(8,10))===Number(m[3]);
+  });
+}
 function person_(m,names){return names?{name:m['姓名'],instrument:m['樂器'],part:m['聲部']||''}:null;}
 function safeLink_(s){return /^https:\/\//i.test(clean_(s))?clean_(s):'';}
 function build_(cfg,tables,now,countsOnly){
   const names=truth_(cfg.show_names)&&!countsOnly;
   const showPending=truth_(cfg.show_pending);
   const allSessions=tables.sessions.filter(r=>r['場次ID']).map(r=>({
-    id:r['場次ID'], date:date_(r['日期']), group:group_(r['團別']), season:[r['年度'],r['季別']].filter(Boolean).join(' '),
+    id:r['場次ID'], date:date_(r['日期']), group:group_(r['團別']), year:clean_(r['年度']), seasonKey:season_(r['季別']), season:[r['年度'],r['季別']].filter(Boolean).join(' '),
     start:time_(r['開始']), end:time_(r['結束']), location:r['地點']||'', status:r['狀態']
   }));
   uniqueBy_(allSessions,s=>s.id,'session ID');
+  uniqueBy_(allSessions.filter(s=>s.date&&s.year&&s.seasonKey),s=>[s.year,s.seasonKey,s.group,s.date.slice(5)].join('|'),'season/group/date');
   const sessions=allSessions.filter(s=>s.date&&['週二','週日'].includes(s.group))
     .filter(s=>['正常','取消','延期'].includes(s.status)||(showPending&&s.status==='待確認'))
     .sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
@@ -134,7 +199,7 @@ function build_(cfg,tables,now,countsOnly){
     const ids=uniqueBy_(members,m=>m['團員ID'],'active member ID');
     const leave=new Set();
     tables.raw.forEach(r=>{
-      if(!r['回覆ID']||group_(r['團別'])!==s.group||!rawDates_(r['請假日期原文']).includes(s.date))return;
+      if(!r['回覆ID']||!matchRawSession_(r,s))return;
       const matches=members.filter(m=>memberMatch_(m,r['姓名原文']));
       if(matches.length===1)leave.add(matches[0]['團員ID']);
     });
