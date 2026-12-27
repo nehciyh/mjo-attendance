@@ -30,8 +30,8 @@ main{max-width:680px;margin:auto;padding:18px 14px 48px}section,details.session,
 <script>
 'use strict';
 // 若未來取得測試部署網址，可於測試分支此處設定一次共同預設值。
-// 不知道網址前維持空白；使用者仍可在頁面直接貼上。
-const DEFAULT_API = '';
+// 已設定使用者提供的測試部署網址；使用者仍可在頁面直接貼上其他測試網址。
+const DEFAULT_API = 'https://script.google.com/macros/s/AKfycbwuba8GfyDm9IKXvdJWUR8VGm9Hh8WaEYcse1gneCVgfvLNZSLn7dMR5Bc24uiCymJMrg/exec';
 const STORAGE_KEY='mjo-attendance-v1-test-api';
 const keys=['present','absent','missing','unknown','substitute','audition','guest'];
 const $=id=>document.getElementById(id);
