@@ -1,9 +1,9 @@
 /**
- * MJO 出席查詢 V1.1 — 只讀測試試算表，直接貼到獨立 Apps Script 的 Code.gs。
+ * MJO 出席查詢 V1.2.1 — 只讀測試試算表，直接貼到獨立 Apps Script 的 Code.gs。
  * 所有日常資料及公開開關由「網頁設定」等工作表控制。
  */
 const MJO_SHEET_ID = '1HvGSXnNj7sVrAHiSfV_6x9GjbSfRlbV3h4I97GY2lmI';
-const MJO_VERSION = '1.2.0';
+const MJO_VERSION = '1.2.1';
 const TZ = 'Asia/Taipei';
 const BUCKETS = ['present','absent','missing','unknown','substitute','audition','guest'];
 
@@ -120,10 +120,11 @@ function formHeader_(header){
   return m?{year:m[1],season:season_(m[2]),group:m[3]}:null;
 }
 function readRawSources_(ss,cfg){
-  const local=readFormTable_(ss,'原始回覆',cfg,false);
   const mode=clean_(cfg.response_source_mode)||'local';
-  if(mode==='local')return local;
+  // Google 表單重新連結本檔時會建立新的工作表，只需修改設定中的分頁名稱。
+  if(mode==='local')return readFormTable_(ss,clean_(cfg.response_source_tab)||'原始回覆',cfg,false);
   if(mode!=='legacy_readonly')throw Error('Unknown response_source_mode');
+  const local=readFormTable_(ss,'原始回覆',cfg,false);
   // 原表單仍留在原回覆檔；只讀取被指定的分頁、欄位，不寫回。
   const cutoff=date_(cfg.response_from);
   if(!cutoff||!/^\d{4}$/.test(clean_(cfg.form_year))||!season_(cfg.form_season))throw Error('Missing current season / response_from');
