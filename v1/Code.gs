@@ -1,0 +1,9 @@
+const ID='1HvGSXnNj7sVrAHiSfV_6x9GjbSfRlbV3h4I97GY2lmI';
+function rows_(ss,name){const [h,...r]=ss.getSheetByName(name).getDataRange().getDisplayValues();return r.filter(x=>x[0]).map(x=>Object.fromEntries(h.map((k,i)=>[k,x[i]])));}
+function doGet(){try{return json_(build_());}catch(e){return json_({error:'資料暫時無法讀取'});}}
+function json_(x){return ContentService.createTextOutput(JSON.stringify(x)).setMimeType(ContentService.MimeType.JSON);}
+function build_(){const ss=SpreadsheetApp.openById(ID),cfg=Object.fromEntries(rows_(ss,'網頁設定').map(r=>[r['設定鍵'],r['設定值']]));if(cfg.publish_enabled!=='TRUE')return {error:'尚未開放'};
+const names=cfg.show_names==='TRUE',today=Utilities.formatDate(new Date(),'Asia/Taipei','yyyy-MM-dd'),members=rows_(ss,'團員名單'),events=rows_(ss,'請假修正與代打').filter(r=>r['狀態']==='確認'),actual=rows_(ss,'實際出席'),sessions=rows_(ss,'團練日期').filter(s=>s['狀態']==='正常').sort((a,b)=>a['日期'].localeCompare(b['日期'])).map(s=>{
+const id=s['場次ID'],date=s['日期'].replace(/\//g,'-'),group=s['團別'],past=date<today,ev=events.filter(r=>r['場次ID']===id),ac=actual.filter(r=>r['場次ID']===id),out={date,group,season:s['年度']+' '+s['季別'],past,present:[],absent:[],unknown:[],substitute:[],audition:[],guest:[]};
+members.filter(m=>m['狀態']==='有效'&&m['資料狀態']==='已核對'&&(m['團別']===group||m['團別']==='兩團')&&(!m['生效日']||m['生效日']<=date)&&(!m['結束日']||m['結束日']>=date)).forEach(m=>{const mid=m['團員ID'],a=ac.find(r=>r['團員ID']===mid),e=ev.filter(r=>r['團員ID']===mid).pop(),status=past?(a?a['實際狀態']:'未確認'):(e&&e['類型']==='請假'?'請假':'出席');out[status==='出席'?'present':status==='請假'?'absent':'unknown'].push({name:names?m['姓名']:'',instrument:m['樂器']});});
+ev.forEach(e=>{const k={'代打':'substitute','試聽':'audition','協演':'guest'}[e['類型']];if(k)out[k].push({name:names?e['代打或訪客姓名']:'',instrument:e['樂器']});});return out;});return {title:cfg.title,subtitle:cfg.subtitle,announcement:cfg.announcement,form_url:cfg.form_url,sessions};}
