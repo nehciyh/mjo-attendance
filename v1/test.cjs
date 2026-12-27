@@ -34,3 +34,25 @@ let response=ctx.doGet({parameter:{}});assert.equal(JSON.parse(response.content)
 response=ctx.doGet({parameter:{callback:'mjoCb_test'}});assert(response.content.startsWith('mjoCb_test('));assert.equal(response.mime,'js');
 response=ctx.doGet({parameter:{callback:'bad();'}});assert.equal(JSON.parse(response.content).ok,false);
 console.log('MJO backend tests: passed');
+// V1.2: source columns may be in any order; the third season crosses January.
+const legacyRows=[
+ ['時間戳記','團員姓名','2026 第三季 週二團 @遠熊音樂','2026 第三季 週日團 @遠熊音樂','備註'],
+ ['2024/12/23 下午 3:00:00','測試甲','1/5 (二)','','不可納入舊資料'],
+ ['2026/10/1 上午 9:00:00','測試甲','10/6 (二), 1/5 (二)','1/10 (日)','不公開'],
+ ['2026/12/23 下午 3:00:00','測試甲','2027/1/5 (二)','','重複']
+];
+const legacySS={getSheetByName:()=>({getDataRange:()=>({getDisplayValues:()=>legacyRows})})};
+const conf={form_year:'2026',form_season:'第三季',response_from:'2026-08-10'};
+const raw=ctx.readFormTable_(legacySS,'表單回覆 2',conf,true);
+assert.equal(raw.length,3); // first old row excluded, two columns in one response, one repeated response
+const cross={...sample,raw,members:[member('A','測試甲','兩團')],events:[],actual:[],sessions:[
+  sess('O','2026-10-06','週二',{'年度':'2026','季別':'第三季'}),
+  sess('J','2027-01-05','週二',{'年度':'2026','季別':'第三季'}),
+  sess('S','2027-01-10','週日',{'年度':'2026','季別':'第三季'}),
+  sess('N','2028-01-05','週二',{'年度':'2027','季別':'第三季'})
+]};
+const crossResult=build(cfg,cross,'2026-10-01 19:30',false);
+assert.deepEqual(crossResult.sessions.map(s=>s.counts.absent),[1,1,1,0]);
+assert(!JSON.stringify(crossResult).includes('不公開'));
+assert.throws(()=>ctx.readFormTable_(legacySS,'表單回覆 2',{...conf,form_year:'2027'},true),/headers/);
+console.log('MJO V1.2 original-form format tests: passed');
