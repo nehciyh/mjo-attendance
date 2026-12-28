@@ -105,3 +105,15 @@ assert.equal(cal.events[1].date,'2027-01-09');assert.equal(cal.events[1].endDate
 assert.equal(cal.events[0].start,'10:00');
 ctx.CalendarApp={getCalendarById:()=>null};assert.equal(ctx.readCalendar_({calendar_enabled:'TRUE',calendar_id:'x'},[],'2026-12-28 12:00').status,'unavailable');
 console.log('MJO V1.3: roster sorting, reasons opt-in, guests, calendar tagging and fallback tests passed');
+
+// MJO primary calendar: exact title allowlist still requires explicit PUBLIC visibility.
+const approvedEvents=[
+ mkEvent('爵士讀書小聚','PUBLIC','2027-02-09T19:00:00+08:00','2027-02-09T21:00:00+08:00'),
+ mkEvent('爵士讀書小聚','DEFAULT','2027-02-10T19:00:00+08:00','2027-02-10T21:00:00+08:00'),
+ mkEvent('其他公開活動','PUBLIC','2027-02-11T19:00:00+08:00','2027-02-11T21:00:00+08:00'),
+ mkEvent('[公開] 其他活動','DEFAULT','2027-02-12T19:00:00+08:00','2027-02-12T21:00:00+08:00')
+];
+ctx.CalendarApp={getCalendarById:()=>({getEvents:()=>approvedEvents,getTimeZone:()=> 'Asia/Taipei'})};
+const approved=JSON.parse(JSON.stringify(ctx.readCalendar_({calendar_enabled:'TRUE',calendar_id:'test',calendar_public_titles:'爵士讀書小聚'},[{date:'2027-02-28',start:'16:00'}],'2026-12-28 12:00')));
+assert.deepEqual(approved.events.map(x=>x.title),['爵士讀書小聚','其他活動']);
+console.log('MJO: explicit-public approved event title filter passed');
