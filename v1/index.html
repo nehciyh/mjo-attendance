@@ -163,8 +163,13 @@ function renderSession(s,open){
   if(s.status!=='正常'){
     head.append(node('span',s.status,'pill'));d.append(head);return d;
   }
-  const labels={present:s.past?'實際出席':'預計出席',absent:'請假',missing:'缺席',unknown:'未確認',substitute:'代打',audition:'旁聽觀摩',guest:'協演'};
+  const labels={present:s.past?'實際出席':'預計出席',absent:'請假',missing:'缺席',unknown:'未確認',substitute:'代打',audition:'試聽／觀摩',guest:'協演'};
   const pills=node('div',null,'summary-pills');
+  const visitors=s.counts.substitute+s.counts.audition+s.counts.guest;
+  if(!s.past&&visitors){
+    pills.append(node('span','預計出席 '+(s.counts.present+visitors),'pill present'));
+    labels.present='正式團員';
+  }
   keys.forEach(k=>{if(s.counts[k]||k==='present'||k==='absent')pills.append(node('span',labels[k]+' '+s.counts[k],'pill '+k))});
   head.append(pills);d.append(head);
   if(data.namesVisible){
@@ -213,7 +218,7 @@ function apply(d,mode){
   try{const u=new URL(d.form_url);if(u.protocol==='https:'){$('form').href=u.href;$('form').hidden=false}}catch{}
   if(!manualGroup)setGroup(chooseGroup(d.sessions));else setGroup(group);
   const calendarStatus=d.calendarStatus==='unavailable'?'｜行事曆尚未取得讀取權限':d.calendarStatus==='ready'?'｜行事曆已連線':'';
-  const upgrade=d.version&&d.version!=='1.3.0'?'｜新版請假備註／活動須更新 Apps Script':'';
+  const upgrade=d.version==='1.3.0'?'｜表單訪客自動讀取待更新':d.version&&d.version!=='1.3.1'?'｜請更新 Apps Script':'';
   setStatus('連線成功｜'+(d.updatedAt||'')+'｜'+(d.namesVisible?'名單模式':'僅顯示人數')+(mode==='counts'?'（跨來源備援）':'')+calendarStatus+upgrade);
   render();
 }
