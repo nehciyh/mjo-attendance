@@ -1,9 +1,9 @@
 /**
- * MJO 出席查詢 V1.3.0 — 只讀測試試算表，直接貼到獨立 Apps Script 的 Code.gs。
+ * MJO 出席查詢 V1.3.1 — 只讀測試試算表，直接貼到獨立 Apps Script 的 Code.gs。
  * 所有日常資料及公開開關由「網頁設定」等工作表控制。
  */
 const MJO_SHEET_ID = '1HvGSXnNj7sVrAHiSfV_6x9GjbSfRlbV3h4I97GY2lmI';
-const MJO_VERSION = '1.3.0';
+const MJO_VERSION = '1.3.1';
 const TZ = 'Asia/Taipei';
 const BUCKETS = ['present','absent','missing','unknown','substitute','audition','guest'];
 
@@ -180,6 +180,25 @@ function matchRawSession_(r,s){
     return Number(s.date.slice(5,7))===Number(m[2])&&Number(s.date.slice(8,10))===Number(m[3]);
   });
 }
+// 表單 B 欄選「試聽／協演」等訪客類型，E 欄備註使用「樂器 姓名」。
+// 不把此類回覆當作團員請假；只在所選場次建立訪客。
+function guestBucket_(v){
+  return ({代打:'substitute',試聽:'audition',旁聽:'audition',觀摩:'audition',旁聽觀摩:'audition',協演:'guest'})[clean_(v)]||'';
+}
+function guestFromForm_(v){
+  const raw=clean_(v);
+  if(!raw||raw.length>120||/[\r\n]/.test(raw))return null;
+  const m=raw.match(/^(baritone\s+sax(?:ophone)?|tenor\s+sax(?:ophone)?|alto\s+sax(?:ophone)?|double\s+bass|upright\s+bass|electric\s+bass|electric\s+guitar|drum\s+set|Trumpet|Trombone|Baritone|Tenor|Alto|Bari|Guitar|Piano|Keyboard|Bass|Drums?|Flute|Violin|Clarinet|Cello|tp|trp|tb|ts|as|bs|gt|pn|fl|cl|vn|vc|小號|長號|中音薩克斯風|次中音薩克斯風|上低音薩克斯風|鋼琴|鍵盤|吉他|貝斯|低音提琴|爵士鼓|鼓|長笛|小提琴|單簧管|大提琴|琵琶)(?:\s*[.．:：]\s*|\s+)(.+)$/i);
+  if(!m)return null;
+  const token=norm_(m[1]),alias={tp:'Trumpet',trp:'Trumpet',tb:'Trombone',ts:'Tenor Sax',as:'Alto Sax',bs:'Bass',gt:'Guitar',pn:'Piano',fl:'Flute',cl:'Clarinet',vn:'Violin',vc:'Cello'};
+  const extra={flute:'Flute',長笛:'Flute',violin:'Violin',小提琴:'Violin',clarinet:'Clarinet',單簧管:'Clarinet',cello:'Cello',大提琴:'Cello',琵琶:'琵琶'};
+  const name=clean_(m[2]);
+  if(!name)return null;
+  return {name,instrument:alias[token]||extra[token]||instrumentName_(m[1]),part:''};
+}
+function guestKey_(person){
+  return [norm_(person.name),norm_(instrumentName_(person.instrument))].join('|');
+}
 function person_(m,names){return names?{name:m['姓名'],instrument:m['樂器'],part:m['聲部']||''}:null;}
 function safeLink_(s){return /^https:\/\//i.test(clean_(s))?clean_(s):'';}
 function build_(cfg,tables,now,countsOnly){
@@ -196,8 +215,9 @@ function build_(cfg,tables,now,countsOnly){
   const sessions=allSessions.filter(s=>s.date&&['週二','週日'].includes(s.group))
     .filter(s=>['正常','取消','延期'].includes(s.status)||(showPending&&s.status==='待確認'))
     .sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
-  const rows= tables.events.filter(r=>r['紀錄ID']&&r['狀態']==='確認');
-  uniqueBy_(rows,r=>r['紀錄ID'],'manual record ID');
+  const manualRows=tables.events.filter(r=>r['紀錄ID']);
+  uniqueBy_(manualRows,r=>r['紀錄ID'],'manual record ID');
+  const rows=manualRows.filter(r=>r['狀態']==='確認');
   const result=sessions.map(s=>{
     const past=s.date<now.slice(0,10)||(s.date===now.slice(0,10)&&s.end&&s.end<=now.slice(11,16));
     const out={date:s.date,group:s.group,season:s.season,start:s.start,end:s.end,location:s.location,status:s.status,past:Boolean(past),
@@ -209,7 +229,7 @@ function build_(cfg,tables,now,countsOnly){
     const leave=new Set();
     const leaveReasons=new Map();
     tables.raw.forEach(r=>{
-      if(!r['回覆ID']||!matchRawSession_(r,s))return;
+      if(!r['回覆ID']||guestBucket_(r['姓名原文'])||!matchRawSession_(r,s))return;
       const matches=members.filter(m=>memberMatch_(m,r['姓名原文']));
       if(matches.length===1){
         const id=matches[0]['團員ID'];
@@ -236,16 +256,26 @@ function build_(cfg,tables,now,countsOnly){
       if(person&&bucket==='absent'&&reasons&&leaveReasons.get(id))person.reason=leaveReasons.get(id);
       add(bucket,person);
     });
-    const guests=new Set();
-    events.forEach(r=>{
-      const bucket=({代打:'substitute',試聽:'audition',旁聽:'audition',觀摩:'audition',旁聽觀摩:'audition',協演:'guest'})[r['類型']];
-      const name=r['代打或訪客姓名'];
-      if(!bucket||!name)return;
-      const k=[bucket,norm_(name),norm_(r['樂器']),norm_(r['聲部']),r['團員ID']].join('|');
-      if(guests.has(k))return;
-      guests.add(k);
-      add(bucket,names?{name,instrument:r['樂器']||'',part:r['聲部']||''}:null);
+    // 同一場次同名同樂器只算一次；後送表單優先，行政確認／取消覆蓋表單。
+    const guests=new Map();
+    const isMember=p=>members.some(m=>norm_(m['姓名'])===norm_(p.name)&&
+      norm_(instrumentName_(m['樂器']))===norm_(instrumentName_(p.instrument)));
+    tables.raw.forEach(r=>{
+      const bucket=guestBucket_(r['姓名原文']);
+      if(!bucket||!r['回覆ID']||!matchRawSession_(r,s))return;
+      const p=guestFromForm_(r['表單備註']);
+      if(!p||isMember(p))return;
+      guests.set(guestKey_(p),{bucket,p});
     });
+    manualRows.filter(r=>r['場次ID']===s.id).forEach(r=>{
+      const bucket=guestBucket_(r['類型']),name=clean_(r['代打或訪客姓名']);
+      if(!bucket||!name)return;
+      const p={name,instrument:r['樂器']||'',part:r['聲部']||''};
+      const key=guestKey_(p);
+      if(['取消','取消確認','不出席'].includes(r['狀態'])){guests.delete(key);return;}
+      if(r['狀態']==='確認'&&!isMember(p))guests.set(key,{bucket,p});
+    });
+    guests.forEach(({bucket,p})=>add(bucket,names?p:null));
     if(names)BUCKETS.forEach(k=>out[k].sort(comparePerson_));
     return out;
   });
