@@ -1,9 +1,9 @@
 /**
- * MJO 出席查詢 V1.2.1 — 只讀測試試算表，直接貼到獨立 Apps Script 的 Code.gs。
+ * MJO 出席查詢 V1.3.0 — 只讀測試試算表，直接貼到獨立 Apps Script 的 Code.gs。
  * 所有日常資料及公開開關由「網頁設定」等工作表控制。
  */
 const MJO_SHEET_ID = '1HvGSXnNj7sVrAHiSfV_6x9GjbSfRlbV3h4I97GY2lmI';
-const MJO_VERSION = '1.2.1';
+const MJO_VERSION = '1.3.0';
 const TZ = 'Asia/Taipei';
 const BUCKETS = ['present','absent','missing','unknown','substitute','audition','guest'];
 
@@ -31,7 +31,11 @@ function doGet(e) {
       actual:read_(ss,'實際出席',['場次ID','團員ID','實際狀態'])
     };
     const now = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm');
-    return output_(build_(cfg,tables,now,Boolean(callback)), callback);
+    const payload=build_(cfg,tables,now,Boolean(callback));
+    const calendar=readCalendar_(cfg,payload.sessions,now);
+    payload.calendarStatus=calendar.status;
+    payload.calendarEvents=calendar.events;
+    return output_(payload, callback);
   } catch(err) {
     console.error(err);
     return output_({ok:false,version:MJO_VERSION,state:'error',error:'資料讀取失敗；請行政確認試算表存取權及欄位。'},callback);
@@ -47,6 +51,8 @@ function verifySetup() {
   readRawSources_(ss,cfg);
   read_(ss,'請假修正與代打',['紀錄ID','場次ID','團員ID','類型','代打或訪客姓名','樂器','聲部','狀態']);
   read_(ss,'實際出席',['場次ID','團員ID','實際狀態']);
+  const calendar=readCalendar_(cfg,[],Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'));
+  if(truth_(cfg.calendar_enabled)) console.log('MJO 行事曆：'+calendar.status+'；unavailable 表示需確認部署帳號有此行事曆的讀取權限。');
   console.log('MJO V'+MJO_VERSION+'：測試試算表連線與欄位檢查完成。公開開關 '+(truth_(cfg.publish_enabled)?'ON':'OFF'));
 }
 function output_(data, callback) {
@@ -154,7 +160,7 @@ function readFormTable_(ss,tab,cfg,legacy){
     if(!stamp||!name||(cutoff&&stamp<cutoff))return;
     dateColumns.forEach(c=>{
       const value=clean_(r[c.i]);if(!value)return;
-      result.push({'回覆ID':(legacy?'old':'local')+'-'+(i+2)+'-'+c.i,'姓名原文':name,'團別':c.group,'請假日期原文':value,formYear:c.year,formSeason:c.season});
+      result.push({'回覆ID':(legacy?'old':'local')+'-'+(i+2)+'-'+c.i,'姓名原文':name,'團別':c.group,'請假日期原文':value,'表單備註':clean_(r[heads.indexOf('備註')]),formYear:c.year,formSeason:c.season});
     });
   });
   return result;
@@ -178,6 +184,8 @@ function person_(m,names){return names?{name:m['姓名'],instrument:m['樂器'],
 function safeLink_(s){return /^https:\/\//i.test(clean_(s))?clean_(s):'';}
 function build_(cfg,tables,now,countsOnly){
   const names=truth_(cfg.show_names)&&!countsOnly;
+  // 原始表單備註只有在行政明確啟用時，才會放進個別請假名單；其他私人備註不輸出。
+  const reasons=names&&truth_(cfg.show_leave_reasons);
   const showPending=truth_(cfg.show_pending);
   const allSessions=tables.sessions.filter(r=>r['場次ID']).map(r=>({
     id:r['場次ID'], date:date_(r['日期']), group:group_(r['團別']), year:clean_(r['年度']), seasonKey:season_(r['季別']), season:[r['年度'],r['季別']].filter(Boolean).join(' '),
@@ -199,10 +207,15 @@ function build_(cfg,tables,now,countsOnly){
     const members=tables.members.filter(m=>memberActive_(m,s));
     const ids=uniqueBy_(members,m=>m['團員ID'],'active member ID');
     const leave=new Set();
+    const leaveReasons=new Map();
     tables.raw.forEach(r=>{
       if(!r['回覆ID']||!matchRawSession_(r,s))return;
       const matches=members.filter(m=>memberMatch_(m,r['姓名原文']));
-      if(matches.length===1)leave.add(matches[0]['團員ID']);
+      if(matches.length===1){
+        const id=matches[0]['團員ID'];
+        leave.add(id);
+        if(reasons)leaveReasons.set(id,clean_(r['表單備註']));
+      }
     });
     const events=rows.filter(r=>r['場次ID']===s.id);
     const overrides=new Map();
@@ -219,11 +232,13 @@ function build_(cfg,tables,now,countsOnly){
       const a=actual.get(id);
       let bucket=absent?'absent':'present';
       if(past)bucket=({出席:'present',請假:'absent',缺席:'missing',未確認:'unknown'})[a]||'unknown';
-      add(bucket,person_(m,names));
+      const person=person_(m,names);
+      if(person&&bucket==='absent'&&reasons&&leaveReasons.get(id))person.reason=leaveReasons.get(id);
+      add(bucket,person);
     });
     const guests=new Set();
     events.forEach(r=>{
-      const bucket=({代打:'substitute',試聽:'audition',協演:'guest'})[r['類型']];
+      const bucket=({代打:'substitute',試聽:'audition',旁聽:'audition',觀摩:'audition',旁聽觀摩:'audition',協演:'guest'})[r['類型']];
       const name=r['代打或訪客姓名'];
       if(!bucket||!name)return;
       const k=[bucket,norm_(name),norm_(r['樂器']),norm_(r['聲部']),r['團員ID']].join('|');
@@ -231,10 +246,86 @@ function build_(cfg,tables,now,countsOnly){
       guests.add(k);
       add(bucket,names?{name,instrument:r['樂器']||'',part:r['聲部']||''}:null);
     });
+    if(names)BUCKETS.forEach(k=>out[k].sort(comparePerson_));
     return out;
   });
   return {ok:true,version:MJO_VERSION,state:'ready',updatedAt:now,timezone:TZ,
     title:cfg.title||'MJO 中西爵士大樂團',subtitle:cfg.subtitle||'團練出席狀況',
     announcement:cfg.announcement||'',form_url:safeLink_(cfg.form_url),
-    namesVisible:names,countsOnly:Boolean(countsOnly),sessions:result};
+    namesVisible:names,reasonsVisible:reasons,countsOnly:Boolean(countsOnly),sessions:result};
+}
+
+/** MJO 標準聲部排序。空白或其他樂器排在最後；同聲部按編號及姓名排序。 */
+const MJO_INSTRUMENTS=['Alto Sax','Tenor Sax','Baritone Sax','Trumpet','Trombone','Guitar','Piano','Bass','Drum'];
+function instrumentName_(v){
+  const k=norm_(v).replace(/[-_]/g,'');
+  if(/^(alto(?:sax(?:ophone)?)?|中音薩克斯風)$/.test(k))return 'Alto Sax';
+  if(/^(tenor(?:sax(?:ophone)?)?|次中音薩克斯風)$/.test(k))return 'Tenor Sax';
+  if(/^(bari(?:sax)?|baritone(?:sax(?:ophone)?)?|上低音薩克斯風)$/.test(k))return 'Baritone Sax';
+  if(/^(trumpet|小號)$/.test(k))return 'Trumpet';
+  if(/^(trombone|長號)$/.test(k))return 'Trombone';
+  if(/^(guitar|electricguitar|吉他|電吉他)$/.test(k))return 'Guitar';
+  if(/^(piano|keyboard|鋼琴|鍵盤)$/.test(k))return 'Piano';
+  if(/^(bass|doublebass|uprightbass|electricbass|貝斯|低音提琴|電貝斯)$/.test(k))return 'Bass';
+  if(/^(drum|drums|drumset|爵士鼓|鼓)$/.test(k))return 'Drum';
+  return clean_(v)||'其他';
+}
+function comparePerson_(a,b){
+  const ai=MJO_INSTRUMENTS.indexOf(instrumentName_(a.instrument)),bi=MJO_INSTRUMENTS.indexOf(instrumentName_(b.instrument));
+  return (ai<0?99:ai)-(bi<0?99:bi)||instrumentName_(a.instrument).localeCompare(instrumentName_(b.instrument))||
+    String(a.part||'').localeCompare(String(b.part||''),'en',{numeric:true})||String(a.name||'').localeCompare(String(b.name||''),'zh-TW');
+}
+/** 行事曆僅唯讀，標題必須加 [公開]；私人活動無論標記都排除。
+ * 時間範圍為現有團練日期；無場次時讀今天至未來 90 天。
+ * 不回傳活動 ID、說明、附件、來賓或日曆 ID。失敗不可影響團練資料。
+ */
+function readCalendar_(cfg,sessions,now){
+  if(!truth_(cfg.calendar_enabled))return {status:'disabled',events:[]};
+  const id=clean_(cfg.calendar_id);
+  if(!id)return {status:'unavailable',events:[]};
+  try{
+    const cal=CalendarApp.getCalendarById(id);
+    if(!cal)return {status:'unavailable',events:[]};
+    const today=date_(now)||Utilities.formatDate(new Date(),TZ,'yyyy-MM-dd');
+    const dates=sessions.map(s=>s.date).filter(Boolean).sort();
+    const min=dates.length&&dates[0]<today?dates[0]:today;
+    let start=new Date(min+'T00:00:00+08:00');
+    const max=dates.length?dates[dates.length-1]:today;
+    let end=new Date(max+'T00:00:00+08:00');
+    end.setTime(end.getTime()+(dates.length?1:90)*86400000);
+    // 一次查詢最多 366 天；保留距離今日最近的期間。
+    if(end.getTime()-start.getTime()>366*86400000)start=new Date(end.getTime()-366*86400000);
+    if(start>=end)return {status:'ready',events:[]};
+    const rows=[], seen=new Set();
+    let visibilityRestricted=false;
+    for(const e of cal.getEvents(start,end)){
+      const raw=clean_(e.getTitle());
+      if(!/\[公開\]|【公開】/.test(raw))continue;
+      const title=raw.replace(/\[公開\]|【公開】/g,'').trim();
+      if(!title)continue;
+      // 不公開標記 PRIVATE 或 CONFIDENTIAL 的事件；無法檢查則略過事件。
+      let vis;
+      try{vis=String(e.getVisibility()).toUpperCase()}catch(err){visibilityRestricted=true;continue}
+      if(vis==='PRIVATE'||vis==='CONFIDENTIAL')continue;
+      const allDay=e.isAllDayEvent();
+      // 全天活動獨立取日曆本身時區日期，避免 UTC 或臺灣時差跨日。
+      const startDate=e.getStartTime(),endDate=e.getEndTime();
+      const eventTZ=allDay?cal.getTimeZone():TZ;
+      const date=Utilities.formatDate(startDate,eventTZ,'yyyy-MM-dd');
+      const inclusiveEnd=allDay?new Date(endDate.getTime()-1000):endDate;
+      const endDay=Utilities.formatDate(inclusiveEnd,eventTZ,'yyyy-MM-dd');
+      const startTime=allDay?'':Utilities.formatDate(startDate,TZ,'HH:mm');
+      const endTime=allDay?'':Utilities.formatDate(endDate,TZ,'HH:mm');
+      // 與試算表同日期、同時間的團練不再重複刊登。
+      if(!allDay&&/團練|排練|rehearsal|週[二日]\s*團/i.test(title)&&
+         sessions.some(s=>s.date===date&&s.start===startTime))continue;
+      const key=[date,endDay,startTime,endTime,title].join('|');
+      if(seen.has(key))continue;
+      seen.add(key);
+      rows.push({date,endDate:endDay,title,start:startTime,end:endTime,allDay:Boolean(allDay),location:clean_(e.getLocation())});
+      if(rows.length>=100)break;
+    }
+    rows.sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
+    return {status:visibilityRestricted?'unavailable':'ready',events:rows};
+  }catch(err){console.warn('MJO calendar unavailable');return {status:'unavailable',events:[]};}
 }
