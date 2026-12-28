@@ -8,6 +8,39 @@
 :root{color-scheme:light;--paper:#f9f6f0;--ink:#292623;--muted:#746f67;--mint:#b9dfd1;--navy:#304882;--border:#e5dfd6}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,'Noto Sans TC',sans-serif}header{text-align:center;background:var(--mint);padding:26px 16px;border-top:4px solid #feefd5}h1{font-size:21px;margin:0 0 4px}header p{margin:0;color:#435951}
 main{max-width:680px;margin:auto;padding:18px 14px 48px}section,details.session{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:12px}summary{cursor:pointer;font-weight:600;list-style-position:inside}button,a.button{font:inherit;border:1px solid var(--navy);border-radius:8px;padding:8px 12px;cursor:pointer;background:#fff;color:var(--navy);text-decoration:none;display:inline-block}button.primary,button[aria-pressed=true]{color:white;background:var(--navy)}button:disabled{opacity:.55;cursor:wait}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}.tabs{display:flex;gap:8px;margin:14px 0}.tabs button{flex:1}.muted{color:var(--muted);font-size:13px}.status{margin-bottom:12px;padding:12px;border-radius:8px;background:#eef2fa;color:var(--navy)}.error{background:#fcefe9;color:#853225}.season{font-size:12px;color:var(--muted);font-weight:600;margin:20px 0 8px}.date{font-size:17px;font-weight:700;margin-right:8px}.pills{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}.pill{background:#f3f0ea;color:#5d554a;font-size:12px;border-radius:999px;padding:3px 9px}.pill.present{background:#eef6ee;color:#2d6a2d}.pill.absent,.pill.missing{background:#fdf0ee;color:#8a3020}.pill.substitute,.pill.audition,.pill.guest{background:#eef2fa;color:#2a4080}.members{border-top:1px solid var(--border);padding-top:10px;margin-top:10px}.members p{margin:6px 0;overflow-wrap:anywhere}.notice{white-space:pre-wrap;overflow-wrap:anywhere}footer{text-align:center;font-size:12px;color:var(--muted);margin-top:30px} [hidden]{display:none!important}
+
+:root{--tue:#206546;--sun:#F0D876}
+.tabs button[data-group="週二"]{border-color:var(--tue);color:var(--tue)}
+.tabs button[data-group="週二"][aria-pressed="true"]{background:var(--tue);color:#fff}
+.tabs button[data-group="週日"]{border-color:#b29a43;color:#6a551d}
+.tabs button[data-group="週日"][aria-pressed="true"]{background:var(--sun);color:#3d3214;border-color:var(--sun)}
+body[data-group="週二"] header{background:var(--tue);color:#fff;border-top-color:#206546}body[data-group="週二"] header p{color:#eef9f1}
+body[data-group="週日"] header{background:var(--sun);color:#3d3214;border-top-color:#F0D876}body[data-group="週日"] header p{color:#524218}
+.session summary{list-style:none;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:baseline}
+.session summary::before{content:'▸';margin-right:0.1rem;color:#726f64}
+.session[open] summary::before{content:'▾'}
+.session summary::-webkit-details-marker{display:none}
+.session .summary-pills{display:flex;flex-wrap:wrap;gap:5px;margin:5px 0 0 17px;width:100%}
+.attendance-section{border:0;border-radius:9px;padding:9px 11px;margin:8px 0;background:#f6f5f1}
+.attendance-section h3{font-size:13px;margin:0 0 6px;color:inherit;font-weight:700}
+.attendance-section.present,.pill.present{background:#e9f5ed;color:#205a39}
+.attendance-section.absent,.pill.absent,.attendance-section.missing,.pill.missing{background:#faece9;color:#8e3931}
+.attendance-section.substitute,.pill.substitute{background:#f0eafa;color:#654293}
+.attendance-section.audition,.pill.audition{background:#e9f2fc;color:#2a5f90}
+.attendance-section.guest,.pill.guest{background:#fbefd3;color:#7b5510}
+.attendance-section.unknown,.pill.unknown{background:#f1efeb;color:#665f57}
+.roster-group{display:grid;grid-template-columns:minmax(92px,116px) minmax(0,1fr);gap:6px 10px;padding:5px 0;border-top:1px solid rgba(0,0,0,.07);align-items:start}
+.roster-group:first-of-type{border-top:0}
+.roster-instrument{font-size:12px;font-weight:650;line-height:1.7}
+.roster-names{font-size:14px;line-height:1.65;overflow-wrap:anywhere;color:#292623;display:flex;flex-wrap:wrap;gap:3px 12px}
+.roster-names span{max-width:100%}
+.reason{font-size:12px;color:#8e3931;font-weight:400}
+.calendar-card{border-left:4px solid #b28242;background:#fff9ec;padding:11px 15px 11px 13px}
+.calendar-card .calendar-heading{display:flex;align-items:center;flex-wrap:wrap;gap:5px 9px;font-size:15px;font-weight:650}
+.calendar-card .calendar-tag{color:#7b5510;background:#f8e5bf;padding:2px 7px;font-size:11px;border-radius:4px}
+.calendar-card .calendar-title{margin:5px 0 0;font-size:15px;font-weight:650;overflow-wrap:anywhere}
+.calendar-card .calendar-meta{margin-top:4px}
+@media(max-width:400px){.roster-group{grid-template-columns:84px minmax(0,1fr);gap:6px}}
 </style>
 </head>
 <body>
@@ -15,7 +48,7 @@ main{max-width:680px;margin:auto;padding:18px 14px 48px}section,details.session{
 <main>
  <div id="status" class="status" role="status" aria-live="polite">正在讀取團練資料…</div>
  <section id="notice" class="notice" hidden></section>
- <div class="row"><a id="form" class="button" target="_blank" rel="noopener noreferrer" hidden>請假表單（正式入口，請勿測試送出）</a><button id="reload">重新整理</button></div>
+ <div class="row"><a id="form" class="button" target="_blank" rel="noopener noreferrer" hidden>請假表單</a><button id="reload">重新整理</button></div>
  <nav class="tabs" aria-label="團別"><button data-group="週二" aria-pressed="true">週二團</button><button data-group="週日" aria-pressed="false">週日團</button></nav>
  <div id="out"></div>
  <footer>MJO 中西爵士大樂團｜測試版</footer>
@@ -26,7 +59,7 @@ main{max-width:680px;margin:auto;padding:18px 14px 48px}section,details.session{
 const API_URL = 'https://script.google.com/macros/s/AKfycbwuba8GfyDm9IKXvdJWUR8VGm9Hh8WaEYcse1gneCVgfvLNZSLn7dMR5Bc24uiCymJMrg/exec';
 const keys=['present','absent','missing','unknown','substitute','audition','guest'];
 const $=id=>document.getElementById(id);
-let data=null,group='週二',seq=0;
+let data=null,group='週二',seq=0,manualGroup=false;
 function setStatus(message,error=false){$('status').textContent=message;$('status').classList.toggle('error',error)}
 function node(tag,txt,cls){const el=document.createElement(tag);if(txt!=null)el.textContent=txt;if(cls)el.className=cls;return el}
 function resetPublic(){data=null;$('title').textContent='MJO 中西爵士大樂團';$('subtitle').textContent='團練出席｜獨立測試版';$('notice').hidden=true;$('notice').textContent='';$('form').hidden=true;$('form').removeAttribute('href');$('out').replaceChildren()}
@@ -70,30 +103,107 @@ function fetchCounts(url){
     document.body.appendChild(frame);
   });
 }
+
+
+const INSTRUMENTS=['Alto Sax','Tenor Sax','Baritone Sax','Trumpet','Trombone','Guitar','Piano','Bass','Drum'];
+function instrumentName(value){
+  const raw=String(value||'').trim(),k=raw.toLowerCase().replace(/[\s.·・_-]/g,'');
+  if(/^(alto(?:sax(?:ophone)?)?|中音薩克斯風)$/.test(k))return 'Alto Sax';
+  if(/^(tenor(?:sax(?:ophone)?)?|次中音薩克斯風)$/.test(k))return 'Tenor Sax';
+  if(/^(bari(?:sax)?|baritone(?:sax(?:ophone)?)?|上低音薩克斯風)$/.test(k))return 'Baritone Sax';
+  if(/^(trumpet|小號)$/.test(k))return 'Trumpet';
+  if(/^(trombone|長號)$/.test(k))return 'Trombone';
+  if(/^(guitar|electricguitar|吉他|電吉他)$/.test(k))return 'Guitar';
+  if(/^(piano|keyboard|鋼琴|鍵盤)$/.test(k))return 'Piano';
+  if(/^(bass|doublebass|uprightbass|electricbass|貝斯|低音提琴|電貝斯)$/.test(k))return 'Bass';
+  if(/^(drum|drums|drumset|爵士鼓|鼓)$/.test(k))return 'Drum';
+  return raw||'其他';
+}
+function rankInstrument(k){const i=INSTRUMENTS.indexOf(k);return i<0?99:i}
+function timeKey(s){return s.date+(s.start||'00:00')}
+function chooseGroup(sessions){
+  const normal=sessions.filter(s=>s.status==='正常'&&['週二','週日'].includes(s.group)).slice().sort((a,b)=>timeKey(a).localeCompare(timeKey(b)));
+  // 優先今天尚未結束或最近的下一場；沒有未來場次時才回到最近結束的場次。
+  return (normal.find(s=>!s.past)||normal[normal.length-1]||sessions.find(s=>!s.past)||{}).group||'週二';
+}
+function setGroup(next){
+  group=next==='週日'?'週日':'週二';
+  document.body.dataset.group=group;
+  document.querySelectorAll('[data-group]').forEach(b=>{
+    if(b.tagName==='BUTTON')b.setAttribute('aria-pressed',String(b.dataset.group===group));
+  });
+}
+function shortDate(d){return String(d||'').replace(/^\d{4}-/,'').replace('-','/')}
+function renderRoster(k,list,label){
+  const section=node('section',null,'attendance-section '+k);
+  section.append(node('h3',label+' '+list.length));
+  const groups=new Map();
+  list.forEach(m=>{
+    if(!m||typeof m.name!=='string')return;
+    const inst=instrumentName(m.instrument);
+    if(!groups.has(inst))groups.set(inst,[]);
+    groups.get(inst).push(m);
+  });
+  Array.from(groups.entries()).sort((a,b)=>rankInstrument(a[0])-rankInstrument(b[0])||a[0].localeCompare(b[0])).forEach(([inst,members])=>{
+    const row=node('div',null,'roster-group');row.append(node('div',inst,'roster-instrument'));
+    const names=node('div',null,'roster-names');
+    members.sort((a,b)=>String(a.part||'').localeCompare(String(b.part||''),'en',{numeric:true})||a.name.localeCompare(b.name,'zh-TW')).forEach(m=>{
+      const item=node('span',[(m.part&&m.part!==inst)?m.part:'',m.name].filter(Boolean).join(' '));
+      if(k==='absent'&&data.reasonsVisible&&typeof m.reason==='string'&&m.reason.trim())item.append(node('span','（'+m.reason.trim()+'）','reason'));
+      names.append(item);
+    });
+    row.append(names);section.append(row);
+  });
+  return section;
+}
+function renderSession(s,open){
+  const d=node('details',null,'session');d.open=open;
+  const head=node('summary');
+  head.append(node('span',shortDate(s.date),'date'),node('span',[s.start&&s.end?s.start+'–'+s.end:'',s.location].filter(Boolean).join(' · '),'muted'));
+  if(s.status!=='正常'){
+    head.append(node('span',s.status,'pill'));d.append(head);return d;
+  }
+  const labels={present:s.past?'實際出席':'預計出席',absent:'請假',missing:'缺席',unknown:'未確認',substitute:'代打',audition:'旁聽觀摩',guest:'協演'};
+  const pills=node('div',null,'summary-pills');
+  keys.forEach(k=>{if(s.counts[k]||k==='present'||k==='absent')pills.append(node('span',labels[k]+' '+s.counts[k],'pill '+k))});
+  head.append(pills);d.append(head);
+  if(data.namesVisible){
+    const box=node('div',null,'members');
+    keys.forEach(k=>{
+      const list=Array.isArray(s[k])?s[k]:[];
+      if(list.length)box.append(renderRoster(k,list,labels[k]));
+    });d.append(box);
+  }
+  if(s.counts.present+s.counts.absent+s.counts.missing+s.counts.unknown===0)d.append(node('p','尚無已核對的團員名單。','muted'));
+  return d;
+}
+function renderCalendar(e){
+  const card=node('section',null,'calendar-card');
+  const head=node('div',null,'calendar-heading');
+  const period=shortDate(e.date)+(e.endDate&&e.endDate!==e.date?'–'+shortDate(e.endDate):'');
+  head.append(node('span',period,'date'),node('span','樂團活動','calendar-tag'));
+  card.append(head,node('div',e.title,'calendar-title'));
+  const meta=[e.allDay?'全天':(e.start&&e.end?e.start+'–'+e.end:(e.start||'')),e.location].filter(Boolean).join(' · ');
+  if(meta)card.append(node('div',meta,'muted calendar-meta'));
+  return card;
+}
 function render(){
   const root=$('out');root.replaceChildren();
   if(!data||data.state!=='ready')return;
-  const sessions=data.sessions.filter(s=>s.group===group);
-  if(!sessions.length){root.append(node('section','目前沒有已確認可顯示的場次。請核對「團練日期」的狀態。','muted'));return}
+  const sessions=data.sessions.filter(s=>s.group===group).slice().sort((a,b)=>timeKey(a).localeCompare(timeKey(b)));
+  const calendar=Array.isArray(data.calendarEvents)?data.calendarEvents.filter(e=>e&&typeof e.date==='string'&&typeof e.title==='string'):[];
+  if(!sessions.length&&!calendar.length){root.append(node('section','目前沒有已確認可顯示的場次。請核對「團練日期」的狀態。','muted'));return}
+  const timeline=sessions.map(s=>({type:'session',s})).concat(calendar.map(s=>({type:'calendar',s}))).sort((a,b)=>timeKey(a.s).localeCompare(timeKey(b.s)));
+  const next=sessions.find(s=>s.status==='正常'&&!s.past)||sessions.find(s=>!s.past)||sessions[sessions.length-1];
   let season='';
-  sessions.forEach((s,i)=>{
-    if(s.season!==season){season=s.season;root.append(node('div',season,'season'))}
-    const d=node('details',null,'session');d.open=i===0;
-    const head=node('summary');head.append(node('span',s.date.replace(/^\d{4}-/,'').replace('-','/'),'date'),node('span',[s.start&&s.end?s.start+'–'+s.end:'',s.location].filter(Boolean).join(' · '),'muted'));
-    d.append(head);
-    if(s.status!=='正常'){d.append(node('div',s.status,'pill'));root.append(d);return}
-    const labels={present:s.past?'實際出席':'預計出席',absent:'請假',missing:'缺席',unknown:'未確認',substitute:'代打',audition:'試聽',guest:'協演'};
-    const pills=node('div',null,'pills');
-    keys.forEach(k=>{if(s.counts[k]||k==='present'||k==='absent')pills.append(node('span',labels[k]+' '+s.counts[k],'pill '+k))});
-    d.append(pills);
-    if(data.namesVisible){const box=node('div',null,'members');keys.forEach(k=>{
-      const list=Array.isArray(s[k])?s[k]:[];
-      if(list.length)box.append(node('p',labels[k]+'：'+list.map(m=>[m.instrument,m.part,m.name].filter(Boolean).join(' ')).join('、')));
-    });d.append(box)}
-    if(s.counts.present+s.counts.absent+s.counts.missing+s.counts.unknown===0)d.append(node('p','尚無已核對的團員名單。','muted'));
-    root.append(d);
+  timeline.forEach(({type,s})=>{
+    // 共同活動插在時間順序中，不建立虛構季別。
+    const nextSeason=type==='session'?s.season:(season||(sessions[0]&&sessions[0].season)||'樂團行程');
+    if(nextSeason!==season){season=nextSeason;root.append(node('div',season,'season'))}
+    root.append(type==='calendar'?renderCalendar(s):renderSession(s,s===next));
   });
 }
+
 function apply(d,mode){
   data=d;
   if(!d.ok){setStatus(d.version==='1.1.0'?'Apps Script 尚為 V1.1.0，請行政更新部署版本後重新整理。':(d.error||'伺服器回傳錯誤。'),true);return}
@@ -101,7 +211,10 @@ function apply(d,mode){
   $('title').textContent=d.title||'MJO';$('subtitle').textContent=d.subtitle||'團練出席';
   if(d.announcement){$('notice').textContent=d.announcement;$('notice').hidden=false}
   try{const u=new URL(d.form_url);if(u.protocol==='https:'){$('form').href=u.href;$('form').hidden=false}}catch{}
-  setStatus('連線成功｜'+(d.updatedAt||'')+'｜'+(d.namesVisible?'名單模式':'僅顯示人數')+(mode==='counts'?'（跨來源備援）':''));
+  if(!manualGroup)setGroup(chooseGroup(d.sessions));else setGroup(group);
+  const calendarStatus=d.calendarStatus==='unavailable'?'｜行事曆尚未取得讀取權限':d.calendarStatus==='ready'?'｜行事曆已連線':'';
+  const upgrade=d.version&&d.version!=='1.3.0'?'｜新版請假備註／活動須更新 Apps Script':'';
+  setStatus('連線成功｜'+(d.updatedAt||'')+'｜'+(d.namesVisible?'名單模式':'僅顯示人數')+(mode==='counts'?'（跨來源備援）':'')+calendarStatus+upgrade);
   render();
 }
 async function load(){
@@ -117,7 +230,8 @@ async function load(){
   finally{if(n===seq)$('reload').disabled=false}
 }
 $('reload').addEventListener('click',load);
-document.querySelectorAll('[data-group]').forEach(b=>b.addEventListener('click',()=>{group=b.dataset.group;document.querySelectorAll('[data-group]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render()}));
+document.querySelectorAll('.tabs button[data-group]').forEach(b=>b.addEventListener('click',()=>{manualGroup=true;setGroup(b.dataset.group);render()}));
+setGroup(group);
 load();
 </script>
 </body>
