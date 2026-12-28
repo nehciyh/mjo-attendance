@@ -66,3 +66,42 @@ const localResult=build({...cfg,show_names:'FALSE'},{...cross,raw:localRaw},'202
 assert.equal(localResult.sessions[1].counts.absent,1);
 assert(!JSON.stringify(localResult).includes('測試甲'));
 console.log('V1.2.1 configurable local response tab: passed');
+
+// V1.3: names and raw notes are opt-in, reason only for matched absences, groups sorted.
+const newRawRows=[['時間戳記','團員姓名','備註','2026 第三季 週二團 @遠熊音樂','2026 第三季 週日團 @遠熊音樂'],
+ ['2026/12/28 10:00','測試甲','公開請假原因','1/5 (二)',''],
+ ['2026/12/28 10:01','測試甲','更新請假原因','1/5 (二)','']];
+const newRawSS={getSheetByName:()=>({getDataRange:()=>({getDisplayValues:()=>newRawRows})})};
+const noteRows=ctx.readRawSources_(newRawSS,{response_source_mode:'local',response_source_tab:'原始回覆'});
+const roster=[member('D','測試鼓','週二',{'樂器':'Drum','聲部':''}),member('A','測試甲','週二',{'樂器':'Alto','聲部':'Alto 2'}),member('T','測試號','週二',{'樂器':'Trumpet','聲部':'Trumpet 1'}),member('B','測試乙','週二',{'樂器':'Alto Sax','聲部':'Alto 1'})];
+const rosterSample={members:roster,sessions:[sess('J','2027-01-05','週二',{'年度':'2026','季別':'第三季'})],raw:noteRows,events:[
+ {'紀錄ID':'e-guest','場次ID':'J','團員ID':'','類型':'協演','代打或訪客姓名':'測試協演','樂器':'Guitar','聲部':'','狀態':'確認','私人備註':'PRIVATE_GUEST'},
+ {'紀錄ID':'e-aud','場次ID':'J','團員ID':'','類型':'旁聽觀摩','代打或訪客姓名':'測試觀摩','樂器':'Piano','聲部':'','狀態':'確認'}
+],actual:[]};
+const publicCfg={show_names:'TRUE',show_leave_reasons:'TRUE'};
+let newD=build(publicCfg,rosterSample,'2026-12-28 12:00',false);
+assert.equal(newD.sessions[0].absent[0].reason,'更新請假原因');
+assert.deepEqual(newD.sessions[0].present.map(x=>x.name),['測試乙','測試號','測試鼓']);
+assert.equal(newD.sessions[0].audition[0].name,'測試觀摩');assert.equal(newD.sessions[0].guest[0].name,'測試協演');
+assert(!JSON.stringify(newD).includes('PRIVATE_GUEST'));
+newD=build({...publicCfg,show_leave_reasons:'FALSE'},rosterSample,'2026-12-28 12:00',false);
+assert(!JSON.stringify(newD).includes('更新請假原因'));
+newD=build(publicCfg,rosterSample,'2026-12-28 12:00',true);
+assert(!JSON.stringify(newD).includes('測試甲'));assert(!JSON.stringify(newD).includes('更新請假原因'));
+// Calendar publication: explicit tag, not private, no duplicate rehearsal; only selected fields.
+const mkEvent=(title,vis,start,end,location='',allDay=false)=>({getTitle:()=>title,getVisibility:()=>vis,getStartTime:()=>new Date(start),getEndTime:()=>new Date(end),getLocation:()=>location,isAllDayEvent:()=>allDay});
+const calendarEvents=[
+ mkEvent('[公開] 爵士讀書小聚','DEFAULT','2027-01-07T10:00:00+08:00','2027-01-07T11:00:00+08:00','測試場地'),
+ mkEvent('[公開] 私人會議','PRIVATE','2027-01-07T11:00:00+08:00','2027-01-07T12:00:00+08:00'),
+ mkEvent('行政未公開','DEFAULT','2027-01-08T10:00:00+08:00','2027-01-08T11:00:00+08:00'),
+ mkEvent('[公開] 週二團團練','DEFAULT','2027-01-05T19:30:00+08:00','2027-01-05T21:30:00+08:00'),
+ mkEvent('[公開] 全天活動','DEFAULT','2027-01-09T00:00:00Z','2027-01-10T00:00:00Z','',true)
+];
+ctx.CalendarApp={getCalendarById:()=>({getEvents:()=>calendarEvents,getTimeZone:()=> 'UTC'})};
+ctx.Utilities={formatDate:(date,tz,fmt)=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date).map(q=>[q.type,q.value]));return fmt==='HH:mm'?p.hour+':'+p.minute:p.year+'-'+p.month+'-'+p.day}};
+const cal=JSON.parse(JSON.stringify(ctx.readCalendar_({calendar_enabled:'TRUE',calendar_id:'test'},[{date:'2027-01-05',start:'19:30'},{date:'2027-01-19',start:'19:30'}],'2026-12-28 12:00')));
+assert.equal(cal.status,'ready');assert.deepEqual(cal.events.map(x=>x.title),['爵士讀書小聚','全天活動']);
+assert.equal(cal.events[1].date,'2027-01-09');assert.equal(cal.events[1].endDate,'2027-01-09');
+assert.equal(cal.events[0].start,'10:00');
+ctx.CalendarApp={getCalendarById:()=>null};assert.equal(ctx.readCalendar_({calendar_enabled:'TRUE',calendar_id:'x'},[],'2026-12-28 12:00').status,'unavailable');
+console.log('MJO V1.3: roster sorting, reasons opt-in, guests, calendar tagging and fallback tests passed');
