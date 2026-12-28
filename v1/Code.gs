@@ -277,6 +277,7 @@ function comparePerson_(a,b){
 }
 /** 行事曆僅唯讀，標題必須加 [公開]；私人活動無論標記都排除。
  * 時間範圍為現有團練日期；無場次時讀今天至未來 90 天。
+ * 設定中另可明確允許特定活動名稱，且 Google Calendar 可見性必須為 PUBLIC。
  * 不回傳活動 ID、說明、附件、來賓或日曆 ID。失敗不可影響團練資料。
  */
 function readCalendar_(cfg,sessions,now){
@@ -297,16 +298,18 @@ function readCalendar_(cfg,sessions,now){
     if(end.getTime()-start.getTime()>366*86400000)start=new Date(end.getTime()-366*86400000);
     if(start>=end)return {status:'ready',events:[]};
     const rows=[], seen=new Set();
+    const publicTitles=clean_(cfg.calendar_public_titles).split(/[,，、\n]+/).map(clean_).filter(Boolean);
     let visibilityRestricted=false;
     for(const e of cal.getEvents(start,end)){
       const raw=clean_(e.getTitle());
-      if(!/\[公開\]|【公開】/.test(raw))continue;
+      const tagged=/\[公開\]|【公開】/.test(raw);
+      if(!tagged&&!publicTitles.includes(raw))continue;
       const title=raw.replace(/\[公開\]|【公開】/g,'').trim();
       if(!title)continue;
       // 不公開標記 PRIVATE 或 CONFIDENTIAL 的事件；無法檢查則略過事件。
       let vis;
       try{vis=String(e.getVisibility()).toUpperCase()}catch(err){visibilityRestricted=true;continue}
-      if(vis==='PRIVATE'||vis==='CONFIDENTIAL')continue;
+      if(vis==='PRIVATE'||vis==='CONFIDENTIAL'||(!tagged&&vis!=='PUBLIC'))continue;
       const allDay=e.isAllDayEvent();
       // 全天活動獨立取日曆本身時區日期，避免 UTC 或臺灣時差跨日。
       const startDate=e.getStartTime(),endDate=e.getEndTime();
